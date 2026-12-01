@@ -31,7 +31,7 @@ volatile unsigned long pulse_counterB = 0;
 
 const float WHEEL_DIAMETER = 6;        // in cm 7
 const float WHEEL_WIDTH = 9;           // 9 13
-const float ROTATE_FACTOR_RIGHT = 3.2; // tune: bigger = turns more, smaller = turns less
+const float ROTATE_FACTOR_RIGHT = 3.0; // tune: bigger = turns more, smaller = turns less
 const float ROTATE_FACTOR_LEFT = 4.625;
 const int PULSES_PER_REVOLUTION = 20; // number of pulses per revolution of the wheel
 const int MIN_SPEED_FORWARD = 160;    // minimum speed to prevent stalling
@@ -59,10 +59,12 @@ const float TURN_LEFT = 33.5;
 const unsigned int STOP_DISTANCE = 17;
 const unsigned long DRIVE_TIMEOUT = 5000;
 const float CELL_SIZE = 30;
+const int MAX_CELLS = 3;
 
 const unsigned long TURN_TIMEOUT = 8000;
 
 bool done = false;
+int counter = 0;
 
 void RPM_Calc();
 void wheelCounterA();
@@ -74,7 +76,7 @@ void driveStraight(bool forward, float distance);
 void rotate(bool right, float angle);
 void arcTurn(bool right, float angle, float radius);
 void driveUntilWall();
-void scanWalls();
+void executeMove(direction dir);
 
 // const int MAX_SPEED = 0;
 // read the wheels rpm, and correct the faster one to the slower one
@@ -87,7 +89,7 @@ void setup()
   pinMode(RPM_1, INPUT_PULLUP);
   pinMode(RPM_2, INPUT_PULLUP);
   
-  servoSetup();
+  ScannerSetup();
   attachInterrupt(digitalPinToInterrupt(RPM_1), wheelCounterA, RISING);
   attachInterrupt(digitalPinToInterrupt(RPM_2), wheelCounterB, RISING);
 
@@ -102,24 +104,34 @@ const float SQUARE_SIDE = 150.0;
 const unsigned long STEP_PAUSE = 1500;
 void loop()
 {
+  
   if (!done)
   {
-    scanWalls();
-    for (int i = 0; i < 4; i++) {
-      Serial.println(scannedDist[i]);
-    }
-
-    /*
     delay(2000);
-    driveUntilWall();
+    rotate(true, 90);
+    delay(1000);
+    rotate(false,90);
+    delay(1000);
+    rotate(true, 180);
     done = true;
-    */
-   done = true;
   }
-  else
-  {
+  /*
+  if(counter < MAX_CELLS){
+    walls wnow = scanWalls();
+    direction dnow = decide(wnow);
+    
+    Serial.print(scannedDist[0]);
+    Serial.print(" ");
+    Serial.print(scannedDist[1]);
+    Serial.print(" ");
+    Serial.println(scannedDist[2]);
+
+    executeMove(dnow);
+    counter++;
+  }else{
     stopBothMotors();
   }
+  */
 }
 
 void RPM_Calc()
@@ -525,4 +537,21 @@ void arcTurn(bool right, float angle, float radius)
   Serial.print(innerTarget);
   Serial.print("  Ratio: ");
   Serial.println(ratio);
+}
+
+void executeMove(direction dir){
+  switch (dir){
+    case DIRECTION_RIGHT:
+      rotate(true, 90);
+      break;
+    case DIRECTION_FRONT:
+      break;
+    case DIRECTION_LEFT:
+      rotate(false, 90);
+      break;
+    case DIRECTION_TURN_AROUND:
+      rotate(true, 180);
+      break;
+  }
+  driveStraight(true, CELL_SIZE);
 }

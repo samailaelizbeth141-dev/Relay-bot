@@ -1,6 +1,6 @@
 #include "Maze.h"
 
-static const unsigned int WALL_THRESHOLD = 20;
+static const unsigned int WALL_THRESHOLD = 25;
 
 bool checkWall(unsigned int distance)
 {

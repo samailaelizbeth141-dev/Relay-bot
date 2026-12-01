@@ -1,7 +1,8 @@
 #pragma once
 #include <Arduino.h>
+#include "Maze.h"
 
-int scannedDist[4] = {};
+extern unsigned int scannedDist[3];
 
-void servoSetup();
-void scanWalls();
+void ScannerSetup();
+walls scanWalls();
