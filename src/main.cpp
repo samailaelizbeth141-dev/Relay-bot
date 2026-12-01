@@ -29,10 +29,10 @@ volatile unsigned long RPM_counterB = 0;
 volatile unsigned long pulse_counterA = 0;
 volatile unsigned long pulse_counterB = 0;
 
-const float WHEEL_DIAMETER = 6;        // in cm 7
-const float WHEEL_WIDTH = 9;           // 9 13
+const float WHEEL_DIAMETER = 5.0;        // in cm
+const float WHEEL_WIDTH = 9.0;           // in cm
 const float ROTATE_FACTOR_RIGHT = 3.0; // tune: bigger = turns more, smaller = turns less
-const float ROTATE_FACTOR_LEFT = 4.625;
+const float ROTATE_FACTOR_LEFT = 2.9;  // tune: bigger = turns more, smaller = turns less
 const int PULSES_PER_REVOLUTION = 20; // number of pulses per revolution of the wheel
 const int MIN_SPEED_FORWARD = 160;    // minimum speed to prevent stalling
 const int START_SPEED_FORWARD = 190;
@@ -50,16 +50,16 @@ const int ROTATE_SPEED = 220; // speed to turn the wheels at
 const int TURN_INNER_SPEED = 160;
 const int TURN_OUTER_SPEED = 220;
 const float TURN_CORRECTION = 3.0;
-const float MAXIMUM_CORRECTION = 40.0;
+const float MAXIMUM_CORRECTION = 43.0;
 const float SLOW_DOWN = 6.0;
 const float TURN_FACTOR_LEFT = 1.0;
 const float TURN_FACTOR_RIGHT = 1.0;
 const float TURN_RIGHT = 33.7;
 const float TURN_LEFT = 33.5;
-const unsigned int STOP_DISTANCE = 17;
+const unsigned int STOP_DISTANCE = 10;
 const unsigned long DRIVE_TIMEOUT = 5000;
-const float CELL_SIZE = 30;
-const int MAX_CELLS = 3;
+const float CELL_SIZE = 50;
+const int MAX_CELLS = 5;
 
 const unsigned long TURN_TIMEOUT = 8000;
 
@@ -108,14 +108,9 @@ void loop()
   if (!done)
   {
     delay(2000);
-    rotate(true, 90);
-    delay(1000);
-    rotate(false,90);
-    delay(1000);
-    rotate(true, 180);
     done = true;
   }
-  /*
+  
   if(counter < MAX_CELLS){
     walls wnow = scanWalls();
     direction dnow = decide(wnow);
@@ -131,7 +126,7 @@ void loop()
   }else{
     stopBothMotors();
   }
-  */
+  
 }
 
 void RPM_Calc()
@@ -208,6 +203,10 @@ void driveStraight(bool forward, float distance)
     if (millis() - lastControlTime >= CONTROL_INTERVAL)
     {
       lastControlTime = millis();
+      if(SonarCheck() < STOP_DISTANCE){
+        stopBothMotors();
+        return;
+      }
       noInterrupts();
 
       long pulsesA = pulse_counterA;
