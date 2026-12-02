@@ -1,0 +1,251 @@
+#include <Arduino.h>
+
+#define MOTOR_A1 10   // Left forward
+#define MOTOR_A2 11   // Left backward (moved from 9)
+#define MOTOR_B1 5    // Right forward
+#define MOTOR_B2 6    // Right backward
+
+#define RPM_L 3
+#define RPM_R 2
+
+const float DIA = 7.0;               // Wheel diameter (cm)
+const float Wheel_distance = 13.0;   // Wheel centre to wheel centre (cm)
+const int   PPR = 20;                // Pulses per wheel turn
+const float Cm_Per_Pulse = (DIA * 3.14) / PPR;
+
+const int FORWARD_SPEED = 220;
+const int SLOW_SPEED    = 170;
+const int TURN_SPEED    = 190;
+const int MIN_SPEED     = 190;
+const int TURN_OVERSHOOT = 0;
+
+const float LEFT_TRIM  = 0.95;
+const float RIGHT_TRIM = 1.0;       // Put in YOUR value from the Test C counts
+const float LEFT_TRIMB = 0.95;
+const float RIGHT_TRIMB = 1.0;
+const unsigned long STEP_PAUSE = 1000;   // pause between moves
+
+const unsigned long CONTROL_MS = 20;
+const unsigned long TIMEOUT_MS = 10000;
+const float Kp = 2.0;
+
+volatile long leftCount = 0;
+volatile long rightCount = 0;
+volatile unsigned long lastLeftPulseTime = 0;
+volatile unsigned long lastRightPulseTime = 0;
+long L = 0;
+long R = 0;
+
+const int irPins[8] = {A0, A1, A2, A3, A4, A5, 4, 7};
+
+void leftPulse(){
+  if (digitalRead(RPM_L) == LOW) return;      // not really HIGH → noise
+  unsigned long now = micros();
+  if (now - lastLeftPulseTime >= 8000){       // was 2000
+    leftCount++;
+    lastLeftPulseTime = now;
+  }
+}
+
+void rightPulse(){
+  if (digitalRead(RPM_R) == LOW) return;
+  unsigned long now = micros();
+  if (now - lastRightPulseTime >= 2000){
+    rightCount++;
+    lastRightPulseTime = now;
+  }
+}
+
+void readCount(){
+  noInterrupts();
+  L = leftCount;
+  R = rightCount;
+  interrupts();
+}
+
+void resetCounts(){
+  noInterrupts();
+  leftCount = 0;
+  rightCount = 0;
+  interrupts();
+}
+
+
+void setMotor(int pin1, int pin2, int speed){
+  speed = constrain(speed, -255, 255);
+  if (speed > 0){
+    analogWrite(pin1, speed);
+    analogWrite(pin2, 0);
+  } else if (speed < 0){
+    analogWrite(pin1, 0);
+    analogWrite(pin2, -speed);
+  } else {
+    analogWrite(pin1, 0);
+    analogWrite(pin2, 0);
+  }
+}
+
+void drive(int leftSpeed, int rightSpeed){
+  // pick the trim for the direction each wheel is going
+  float lt = (leftSpeed  >= 0) ? LEFT_TRIM  : LEFT_TRIMB;
+  float rt = (rightSpeed >= 0) ? RIGHT_TRIM : RIGHT_TRIMB;
+
+  int l = leftSpeed  * lt;
+  int r = rightSpeed * rt;
+
+  // never let a moving wheel drop below the stall speed
+  if (l > 0 && l < MIN_SPEED)  l = MIN_SPEED;
+  if (l < 0 && l > -MIN_SPEED) l = -MIN_SPEED;
+  if (r > 0 && r < MIN_SPEED)  r = MIN_SPEED;
+  if (r < 0 && r > -MIN_SPEED) r = -MIN_SPEED;
+
+  setMotor(MOTOR_A1, MOTOR_A2, l);
+  setMotor(MOTOR_B1, MOTOR_B2, r);
+}
+
+void stopMotors(){
+  setMotor(MOTOR_A1, MOTOR_A2, 0);
+  setMotor(MOTOR_B1, MOTOR_B2, 0);
+}
+
+
+void kick(int leftDir, int rightDir){
+  setMotor(MOTOR_A1, MOTOR_A2, leftDir  * 255 );
+  setMotor(MOTOR_B1, MOTOR_B2, rightDir * 255 );
+  delay(80);
+}
+
+void printCounts(){
+  readCount();
+  Serial.print("Left Count: ");
+  Serial.print(L);
+  Serial.print(" | Right Count: ");
+  Serial.println(R);
+}
+
+void straight(float cm, int dir){
+  long target = round( cm / Cm_Per_Pulse );                // cm → pulses
+  int base = 200;
+  resetCounts();
+  unsigned long start = millis();
+  unsigned long last = 0;
+
+  kick(dir, dir);                            // get both wheels moving
+  readCount();
+
+  while ( (L + R) / 2 < target){                     // average of both wheels
+    readCount();
+
+    if (millis() - last >= CONTROL_MS){
+      last = millis();
+      if ((L + R) / 2 > target * 0.8) base = SLOW_SPEED;
+      else if(base < FORWARD_SPEED) base += 10;
+
+      long error = L - R;                     // left minus right
+      int correction = Kp * error;
+      correction = constrain(correction, -40, 40);
+      int leftSpeed  = constrain(base - correction, 0, 255);
+      int rightSpeed = constrain(base + correction, 0, 255);
+      drive(dir * leftSpeed, dir * rightSpeed );                    // apply the direction
+    }
+
+    if (millis() - start > TIMEOUT_MS) break;
+  }
+  stopMotors();
+}
+
+void turnRight90(){
+  long target = round( ((PI / 2) * Wheel_distance) / Cm_Per_Pulse ) - TURN_OVERSHOOT;
+  resetCounts();
+  unsigned long start = millis();
+
+  kick( 1 , 0 );                 // left wheel only
+  drive( TURN_SPEED, 0);                // left forward, right stopped
+  readCount();
+
+  while ( L < target){            
+    readCount();
+    if (millis() - start > TIMEOUT_MS) break;
+  }
+  stopMotors();
+}
+
+void turnLeft90(){
+  long target = round( ((PI / 2) * Wheel_distance) / Cm_Per_Pulse ) - TURN_OVERSHOOT;
+  resetCounts();
+  unsigned long start = millis();
+
+  kick(0, 1);                    // kick the right wheel only
+  drive(0, TURN_SPEED);          // left stopped, right forward
+  readCount();
+
+  while (R < target){            // watch the RIGHT wheel's count
+    readCount();
+    if (millis() - start > TIMEOUT_MS) break;
+  }
+  stopMotors();
+}
+
+void setup(){
+  Serial.begin(9600);
+  pinMode(MOTOR_A1, OUTPUT);
+  pinMode(MOTOR_A2, OUTPUT);
+  pinMode(MOTOR_B1, OUTPUT);
+  pinMode(MOTOR_B2, OUTPUT);
+
+  pinMode(RPM_L, INPUT_PULLUP);
+  pinMode(RPM_R, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(RPM_L), leftPulse, RISING);
+  attachInterrupt(digitalPinToInterrupt(RPM_R), rightPulse, RISING);
+  for (int i = 0; i < 8; i++){
+  pinMode(irPins[i], INPUT);
+  }
+
+  Serial.println(Cm_Per_Pulse);
+}
+
+void loop(){
+  for (int i = 0; i < 8; i++){
+  Serial.print(digitalRead(irPins[i]));
+  }
+  Serial.println();
+  delay(200);
+
+ // delay(3000);
+ // Serial.println("Forward:");
+ // resetCounts();
+ // kick(1, 1);
+ // drive(220, 220);
+ // delay(5000);
+ // stopMotors();
+ // delay(500);              // let it stop rolling
+ // printCounts();
+ // delay(1000);
+//
+ // Serial.println("Backward:");
+ // resetCounts();
+ // kick(-1, -1);
+ // drive(-220, -220);
+ // delay(5000);
+ // stopMotors();
+ // delay(500);
+ // printCounts();
+//
+ // delay(STEP_PAUSE);
+ // turnRight90();
+ // delay(STEP_PAUSE);              // let it stop rolling
+ // printCounts();
+ // drive(190, 190);
+ // printCounts();
+ // delay(1000);
+ // printCounts();
+//
+ // delay(STEP_PAUSE);
+ // turnLeft90();
+ // delay(STEP_PAUSE);
+ // printCounts();
+ // delay(2000);
+ // printCounts();
+//
+ // while (true) {}
+}
