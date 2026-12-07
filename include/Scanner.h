@@ -6,3 +6,5 @@ extern unsigned int scannedDist[3];
 
 void ScannerSetup();
 walls scanWalls();
+void ScannerUpdate();
+void ScannerReset();

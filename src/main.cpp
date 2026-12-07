@@ -56,7 +56,7 @@ const float TURN_FACTOR_LEFT = 1.0;
 const float TURN_FACTOR_RIGHT = 1.0;
 const float TURN_RIGHT = 33.7;
 const float TURN_LEFT = 33.5;
-const unsigned int STOP_DISTANCE = 10;
+const unsigned int STOP_DISTANCE = 15;
 const unsigned long DRIVE_TIMEOUT = 5000;
 const float CELL_SIZE = 50;
 const int MAX_CELLS = 5;
@@ -193,6 +193,7 @@ void setMotors(int leftSpeed, int rightSpeed, bool forward)
 void driveStraight(bool forward, float distance)
 {
   resetCounters();
+  ScannerReset();
   float circumference = PI * WHEEL_DIAMETER;
   long targetPulses = (distance / circumference) * PULSES_PER_REVOLUTION;
   float trim = forward ? TRIM_FORWARD : TRIM_BACKWARD;
@@ -200,10 +201,11 @@ void driveStraight(bool forward, float distance)
 
   while (true)
   {
+    ScannerUpdate(); // checking while driving
     if (millis() - lastControlTime >= CONTROL_INTERVAL)
     {
       lastControlTime = millis();
-      if(SonarCheck() < STOP_DISTANCE){
+      if(scannedDist[1] < STOP_DISTANCE){ // checking the forward distance only
         stopBothMotors();
         return;
       }
@@ -278,18 +280,21 @@ void driveStraight(bool forward, float distance)
 void driveUntilWall()
 {
   resetCounters();
+  ScannerReset();
   float trim = TRIM_FORWARD;
   unsigned long lastControlTime = millis();
   unsigned long driveStart = millis();
 
   while (true)
   {
+    
+    ScannerUpdate(); // checking while driving 
+
     if (millis() - lastControlTime >= CONTROL_INTERVAL)
     {
       lastControlTime = millis();
 
-      if (SonarCheck() < STOP_DISTANCE)
-      {
+      if(scannedDist[1] < STOP_DISTANCE){ // checking the forward distance only
         stopBothMotors();
         return;
       }
